@@ -1,0 +1,44 @@
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -384,6 +384,8 @@
+ {
+ 	unsigned long byte_intf_clk_rate;
+ 	long rounded_byte_clk_rate;
++	struct clk *pclk_src, *pixel_pll = NULL;
++	bool pixel_enabled = false;
+ 	int ret;
+ 
+ 	rounded_byte_clk_rate = clk_round_rate(msm_host->byte_clk,
+@@ -406,7 +408,31 @@
+ 		return ret;
+ 	}
+ 
++	/*
++	 * The pixel RCG uses clk_pixel_ops, which always writes the hardware
++	 * update bit.  That update only completes while the RCG is running, but
++	 * the pixel clock is normally only enabled later, in
++	 * dsi_link_clk_enable().  dev_pm_opp_set_rate() changes the shared DSI
++	 * PHY VCO and re-rates the pixel RCG as a side effect, so program the
++	 * PLL and keep the pixel clock enabled for the whole function.
++	 */
++	pclk_src = clk_get_parent(msm_host->pixel_clk);
++	if (pclk_src)
++		pixel_pll = clk_get_parent(pclk_src);
++	if (pixel_pll)
++		clk_set_rate(pixel_pll, msm_host->pixel_clk_rate);
++
++	if (!clk_prepare_enable(msm_host->pixel_clk))
++		pixel_enabled = true;
++	else
++		dev_warn(&msm_host->pdev->dev,
++			 "failed to enable pixel clk for the rate change\n");
++
+ 	ret = clk_set_rate(msm_host->pixel_clk, msm_host->pixel_clk_rate);
++
++	if (pixel_enabled)
++		clk_disable_unprepare(msm_host->pixel_clk);
++
+ 	if (ret) {
+ 		pr_err("%s: Failed to set rate pixel clk, %d\n", __func__, ret);
+ 		return ret;

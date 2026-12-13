@@ -1,0 +1,43 @@
+name: linux master build test
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu
+      - name: clone linux master
+        run: git clone --depth=1 https://github.com/torvalds/linux /tmp/linux
+      - name: apply patches
+        run: |
+          cd /tmp/linux
+          for p in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "=== $p"
+            git apply --check "$p"
+            git apply "$p"
+          done
+      - name: configure
+        run: |
+          cd /tmp/linux
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
+          scripts/config --file .config -e DRM_MSM -e SND_SOC -e SND_SOC_QCOM -e SND_SOC_QDSP6 -e SND_SOC_WCD938X
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- prepare
+      - name: compile changed objects
+        run: |
+          cd /tmp/linux
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) \
+            drivers/clk/qcom/dispcc-sm8550.o \
+            drivers/gpu/drm/msm/dsi/dsi.o \
+            drivers/gpu/drm/msm/dsi/dsi_host.o \
+            sound/soc/codecs/wcd938x.o \
+            sound/soc/qcom/qdsp6/audioreach.o \
+            sound/soc/qcom/qdsp6/q6apm.o \
+            sound/soc/qcom/qdsp6/q6prm.o
+      - name: compile sm8550 dtb
+        run: |
+          cd /tmp/linux
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) qcom/sm8550-mtp.dtb

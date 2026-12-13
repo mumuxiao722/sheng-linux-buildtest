@@ -31,9 +31,13 @@ jobs:
           cd /tmp/linux
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) \
             drivers/clk/clk.o \
+            drivers/clk/qcom/clk-rcg2.o \
             drivers/clk/qcom/dispcc-sm8550.o \
             drivers/gpu/drm/msm/dsi/dsi.o \
             drivers/gpu/drm/msm/dsi/dsi_host.o \
+            drivers/gpu/drm/msm/dsi/dsi_cfg.o \
+            drivers/gpu/drm/msm/dsi/dsi_manager.o \
+            drivers/soc/qcom/apr.o \
             sound/soc/codecs/wcd938x.o \
             sound/soc/qcom/qdsp6/audioreach.o \
             sound/soc/qcom/qdsp6/q6apm.o \
@@ -45,7 +49,9 @@ jobs:
             qcom/sm8550-mtp.dtb \
             qcom/sm8550-qrd.dtb \
             qcom/sm8550-hdk.dtb \
-            qcom/qcs8550-ayntec-odin2mini.dtb
+            qcom/sm8650-mtp.dtb \
+            qcom/sm8650-ayaneo-pocket-s2.dtb \
+            qcom/sar2130p-qar2130p.dtb
       - name: checkpatch
         run: |
           cd /tmp/linux

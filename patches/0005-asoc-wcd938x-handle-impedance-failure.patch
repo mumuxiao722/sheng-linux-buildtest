@@ -100,47 +100,95 @@ diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
  }
  
  static void wcd938x_wcd_mbhc_qfuse_cal(struct snd_soc_component *component,
-@@ -2243,7 +2254,13 @@
+@@ -2196,6 +2207,7 @@
+ 	int32_t z1L, z1R, z1Ls;
+ 	int zMono, z_diff1, z_diff2;
+ 	bool is_fsm_disable = false;
++	bool zdet_ok;
+ 	struct wcd938x_mbhc_zdet_param zdet_param[] = {
+ 		{4, 0, 4, 0x08, 0x14, 0x18}, /* < 32ohm */
+ 		{2, 0, 3, 0x18, 0x7C, 0x90}, /* 32ohm < Z < 400ohm */
+@@ -2243,7 +2255,8 @@
  	/* First get impedance on Left */
  	d1 = d1_a[1];
  	zdet_param_ptr = &zdet_param[1];
 -	wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, &z1L, NULL, d1);
-+	if (!wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, &z1L, NULL, d1)) {
-+		dev_warn(component->dev,
-+			 "impedance measurement failed, leaving plug type unchanged\n");
-+		*zl = WCD938X_ZDET_FLOATING_IMPEDANCE;
-+		*zr = WCD938X_ZDET_FLOATING_IMPEDANCE;
-+		goto zdet_complete;
-+	}
++	if (!wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, &z1L, NULL, d1))
++		goto zdet_failed;
  
  	if (!WCD938X_MBHC_IS_SECOND_RAMP_REQUIRED(z1L))
  		goto left_ch_impedance;
-@@ -2276,7 +2293,13 @@
+@@ -2260,7 +2273,8 @@
+ 		zdet_param_ptr = &zdet_param[3];
+ 		d1 = d1_a[3];
+ 	}
+-	wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, &z1L, NULL, d1);
++	if (!wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, &z1L, NULL, d1))
++		goto zdet_failed;
+ 
+ left_ch_impedance:
+ 	if ((z1L == WCD938X_ZDET_FLOATING_IMPEDANCE) ||
+@@ -2276,7 +2290,8 @@
  		__func__, *zl);
  
  	/* Start of right impedance ramp and calculation */
 -	wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, NULL, &z1R, d1);
-+	if (!wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, NULL, &z1R, d1)) {
-+		dev_warn(component->dev,
-+			 "impedance measurement failed, leaving plug type unchanged\n");
-+		*zl = WCD938X_ZDET_FLOATING_IMPEDANCE;
-+		*zr = WCD938X_ZDET_FLOATING_IMPEDANCE;
-+		goto zdet_complete;
-+	}
++	if (!wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, NULL, &z1R, d1))
++		goto zdet_failed;
  	if (WCD938X_MBHC_IS_SECOND_RAMP_REQUIRED(z1R)) {
  		if (((z1R > WCD938X_ZDET_VAL_1200) &&
  			(zdet_param_ptr->noff == 0x6)) ||
-@@ -2330,9 +2353,11 @@
+@@ -2294,7 +2309,8 @@
+ 			zdet_param_ptr = &zdet_param[3];
+ 			d1 = d1_a[3];
+ 		}
+-		wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, NULL, &z1R, d1);
++		if (!wcd938x_mbhc_zdet_ramp(component, zdet_param_ptr, NULL, &z1R, d1))
++			goto zdet_failed;
+ 	}
+ right_ch_impedance:
+ 	if ((z1R == WCD938X_ZDET_FLOATING_IMPEDANCE) ||
+@@ -2330,13 +2346,17 @@
  	snd_soc_component_write_field(component, WCD938X_HPH_PA_CTL2,
  				      WCD938X_HPHPA_GND_R_MASK, 1);
  	if (*zl < (WCD938X_ZDET_VAL_32/1000))
 -		wcd938x_mbhc_zdet_ramp(component, &zdet_param[0], &z1Ls, NULL, d1);
-+		(void)wcd938x_mbhc_zdet_ramp(component, &zdet_param[0], &z1Ls,
-+					     NULL, d1);
++		zdet_ok = wcd938x_mbhc_zdet_ramp(component, &zdet_param[0],
++						 &z1Ls, NULL, d1);
  	else
 -		wcd938x_mbhc_zdet_ramp(component, &zdet_param[1], &z1Ls, NULL, d1);
-+		(void)wcd938x_mbhc_zdet_ramp(component, &zdet_param[1], &z1Ls,
-+					     NULL, d1);
++		zdet_ok = wcd938x_mbhc_zdet_ramp(component, &zdet_param[1],
++						 &z1Ls, NULL, d1);
  	snd_soc_component_write_field(component, WCD938X_HPH_PA_CTL2,
  				      WCD938X_HPHPA_GND_R_MASK, 0);
  	snd_soc_component_write_field(component, WCD938X_HPH_R_ATEST,
+ 				      WCD938X_HPHPA_GND_OVR_MASK, 0);
++	if (!zdet_ok)
++		goto zdet_failed;
+ 	z1Ls /= 1000;
+ 	wcd938x_wcd_mbhc_qfuse_cal(component, &z1Ls, 0);
+ 	/* Parallel of left Z and 9 ohm pull down resistor */
+@@ -2353,10 +2373,22 @@
+ 		wcd_mbhc_set_hph_type(wcd938x->wcd_mbhc, WCD_MBHC_HPH_MONO);
+ 	}
+ 
++	goto zdet_complete;
++
++zdet_failed:
++	/*
++	 * The impedance could not be measured.  Report zero so that the
++	 * callers treat it as "not measured" instead of a valid, very low
++	 * impedance, and leave the plug type as it was.
++	 */
++	dev_dbg(component->dev, "impedance measurement failed, plug type unchanged\n");
++	*zl = 0;
++	*zr = 0;
++
++zdet_complete:
+ 	/* Enable surge protection again after impedance detection */
+ 	regmap_update_bits(wcd938x->regmap,
+ 			   WCD938X_HPH_SURGE_HPHLR_SURGE_EN, 0xC0, 0xC0);
+-zdet_complete:
+ 	snd_soc_component_write(component, WCD938X_ANA_MBHC_BTN5, reg0);
+ 	snd_soc_component_write(component, WCD938X_ANA_MBHC_BTN6, reg1);
+ 	snd_soc_component_write(component, WCD938X_ANA_MBHC_BTN7, reg2);

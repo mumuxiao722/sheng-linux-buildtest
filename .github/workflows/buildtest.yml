@@ -45,7 +45,7 @@ jobs:
             qcom/sm8550-mtp.dtb \
             qcom/sm8550-qrd.dtb \
             qcom/sm8550-hdk.dtb \
-            qcom/qcs8550-ayntec-odin2.dtb
+            qcom/qcs8550-ayntec-odin2mini.dtb
       - name: checkpatch
         run: |
           cd /tmp/linux

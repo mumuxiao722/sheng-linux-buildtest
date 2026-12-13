@@ -30,6 +30,7 @@ jobs:
         run: |
           cd /tmp/linux
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) \
+            drivers/clk/clk.o \
             drivers/clk/qcom/dispcc-sm8550.o \
             drivers/gpu/drm/msm/dsi/dsi.o \
             drivers/gpu/drm/msm/dsi/dsi_host.o \
@@ -37,7 +38,16 @@ jobs:
             sound/soc/qcom/qdsp6/audioreach.o \
             sound/soc/qcom/qdsp6/q6apm.o \
             sound/soc/qcom/qdsp6/q6prm.o
-      - name: compile sm8550 dtb
+      - name: compile sm8550 dtbs
         run: |
           cd /tmp/linux
-          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) qcom/sm8550-mtp.dtb
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) \
+            qcom/sm8550-mtp.dtb \
+            qcom/sm8550-qrd.dtb \
+            qcom/sm8550-hdk.dtb \
+            qcom/qcs8550-ayntec-odin2.dtb
+      - name: checkpatch
+        run: |
+          cd /tmp/linux
+          perl scripts/checkpatch.pl --strict --no-tree --terse \
+            "$GITHUB_WORKSPACE"/patches/*.patch || true

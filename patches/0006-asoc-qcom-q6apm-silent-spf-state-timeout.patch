@@ -23,6 +23,16 @@ diff --git a/sound/soc/qcom/qdsp6/audioreach.c b/sound/soc/qcom/qdsp6/audioreach
  		rc = -ETIMEDOUT;
  	} else if (result->status > 0) {
  		dev_err(dev, "DSP returned error[%x] %x\n", hdr->opcode, result->status);
+@@ -643,7 +647,8 @@
+ 	pkt->hdr.dest_domain = audioreach_gpr_dest_domain(graph->apm->gdev);
+ 
+ 	return audioreach_send_cmd_sync(graph->dev, NULL,  &graph->result, &graph->lock,
+-					graph->port, &graph->cmd_wait, pkt, rsp_opcode);
++					graph->port, &graph->cmd_wait, pkt, rsp_opcode,
++					false);
+ }
+ EXPORT_SYMBOL_GPL(audioreach_graph_send_cmd_sync);
+ 
 diff --git a/sound/soc/qcom/qdsp6/audioreach.h b/sound/soc/qcom/qdsp6/audioreach.h
 --- a/sound/soc/qcom/qdsp6/audioreach.h
 +++ b/sound/soc/qcom/qdsp6/audioreach.h
